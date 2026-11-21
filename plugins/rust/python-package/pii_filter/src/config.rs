@@ -21,6 +21,8 @@ const DEFAULT_MAX_COLLECTION_ITEMS: usize = 4096;
 pub enum PIIType {
     Ssn,
     Bsn,
+    Aadhaar,
+    IndiaPan,
     CreditCard,
     Email,
     Phone,
@@ -39,6 +41,8 @@ impl PIIType {
         match self {
             PIIType::Ssn => "ssn",
             PIIType::Bsn => "bsn",
+            PIIType::Aadhaar => "aadhaar",
+            PIIType::IndiaPan => "india_pan",
             PIIType::CreditCard => "credit_card",
             PIIType::Email => "email",
             PIIType::Phone => "phone",
@@ -85,6 +89,8 @@ pub struct PIIConfig {
     // Detection flags
     pub detect_ssn: bool,
     pub detect_bsn: bool,
+    pub detect_aadhaar: bool,
+    pub detect_india_pan: bool,
     pub detect_credit_card: bool,
     pub detect_email: bool,
     pub detect_phone: bool,
@@ -122,9 +128,11 @@ pub struct PIIConfig {
 impl Default for PIIConfig {
     fn default() -> Self {
         Self {
-            // Enable all detections by default
+            // Enable detections by default; the India identifiers below are opt-in
             detect_ssn: true,
             detect_bsn: true,
+            detect_aadhaar: false,
+            detect_india_pan: false,
             detect_credit_card: true,
             detect_email: true,
             detect_phone: true,
@@ -204,6 +212,8 @@ impl PIIConfig {
         // Extract all boolean flags
         extract_bool!(detect_ssn);
         extract_bool!(detect_bsn);
+        extract_bool!(detect_aadhaar);
+        extract_bool!(detect_india_pan);
         extract_bool!(detect_credit_card);
         extract_bool!(detect_email);
         extract_bool!(detect_phone);
@@ -336,6 +346,8 @@ mod tests {
         assert_eq!(PIIType::Ssn.as_str(), "ssn");
         assert_eq!(PIIType::CreditCard.as_str(), "credit_card");
         assert_eq!(PIIType::Email.as_str(), "email");
+        assert_eq!(PIIType::Aadhaar.as_str(), "aadhaar");
+        assert_eq!(PIIType::IndiaPan.as_str(), "india_pan");
     }
 
     #[test]
@@ -343,6 +355,8 @@ mod tests {
         let config = PIIConfig::default();
         assert!(config.detect_ssn);
         assert!(config.detect_email);
+        assert!(!config.detect_aadhaar);
+        assert!(!config.detect_india_pan);
         assert_eq!(config.redaction_text, "[REDACTED]");
         assert_eq!(config.default_mask_strategy, MaskingStrategy::Redact);
         assert_eq!(config.max_text_bytes, DEFAULT_MAX_TEXT_BYTES);

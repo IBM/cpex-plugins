@@ -61,6 +61,27 @@ static BSN_PATTERNS: Lazy<Vec<PatternDef>> = Lazy::new(|| {
     ]
 });
 
+// Aadhaar patterns (India, 12 digits issued by UIDAI)
+// Context-gated like BSN; the Verhoeff check digit is verified in the detector.
+static AADHAAR_PATTERNS: Lazy<Vec<PatternDef>> = Lazy::new(|| {
+    vec![(
+        r"\b(?:Aadhaar|Aadhar|UIDAI)(?:\s+(?:Card|Number|No\.?|ID))*[:\s#-]*[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b",
+        "Aadhaar number with explicit context",
+        None,
+    )]
+});
+
+// India PAN patterns (Permanent Account Number)
+// 5 letters, 4 digits, 1 letter; the 4th letter is the holder-type code.
+// Upper case is enforced in the detector because RegexSet matching is case-insensitive.
+static INDIA_PAN_PATTERNS: Lazy<Vec<PatternDef>> = Lazy::new(|| {
+    vec![(
+        r"\b[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]\b",
+        "India PAN",
+        None,
+    )]
+});
+
 // Credit card patterns
 static CREDIT_CARD_PATTERNS: Lazy<Vec<PatternDef>> =
     Lazy::new(|| vec![(r"\b(?:\d[-\s]?){12,18}\d\b", "Credit card number", None)]);
@@ -187,6 +208,12 @@ pub fn compile_patterns(config: &PIIConfig) -> Result<CompiledPatterns, String> 
     // Add patterns based on config
     add_patterns!(config.detect_bsn, PIIType::Bsn, &*BSN_PATTERNS);
     add_patterns!(config.detect_ssn, PIIType::Ssn, &*SSN_PATTERNS);
+    add_patterns!(config.detect_aadhaar, PIIType::Aadhaar, &*AADHAAR_PATTERNS);
+    add_patterns!(
+        config.detect_india_pan,
+        PIIType::IndiaPan,
+        &*INDIA_PAN_PATTERNS
+    );
     add_patterns!(
         config.detect_credit_card,
         PIIType::CreditCard,
@@ -394,12 +421,25 @@ mod tests {
             detect_driver_license: false,
             detect_bank_account: false,
             detect_medical_record: false,
+            detect_aadhaar: false,
+            detect_india_pan: false,
             ..Default::default()
         };
 
         let compiled = compile_patterns(&config).unwrap();
         assert!(compiled.regex_set.is_empty());
         assert!(compiled.patterns.is_empty());
+    }
+
+    #[test]
+    fn test_india_identifiers_are_not_compiled_by_default() {
+        let compiled = compile_patterns(&PIIConfig::default()).unwrap();
+        assert!(
+            !compiled
+                .patterns
+                .iter()
+                .any(|p| matches!(p.pii_type, PIIType::Aadhaar | PIIType::IndiaPan))
+        );
     }
 
     #[test]

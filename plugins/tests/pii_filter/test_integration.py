@@ -304,6 +304,37 @@ async def test_tool_post_invoke_masks_result_and_updates_context_through_python_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("flags", "expected_record", "expected_types"),
+    [
+        ({}, "Aadhaar: 2345 6789 0124, PAN ABCPE1234F", None),
+        (
+            {"detect_aadhaar": True, "detect_india_pan": True},
+            "[REDACTED], PAN [REDACTED]",
+            ["aadhaar", "india_pan"],
+        ),
+    ],
+    ids=["india-flags-off-by-default", "india-flags-enabled"],
+)
+async def test_tool_post_invoke_india_identifier_flags_reach_rust(flags, expected_record, expected_types):
+    plugin = PIIFilterPlugin(_make_config(**flags))
+    ext = Extensions(request=RequestExtension(trace_id="t-india"))
+    payload = ToolPostInvokePayload(
+        name="kyc_lookup",
+        result={"record": "Aadhaar: 2345 6789 0124, PAN ABCPE1234F"},
+    )
+
+    result = await plugin.tool_post_invoke(payload, _make_context(), ext)
+
+    if expected_types is None:
+        assert result.modified_payload is None
+        assert "pii_filter" not in (result.metadata or {})
+    else:
+        assert result.modified_payload.result["record"] == expected_record
+        assert result.metadata["pii_filter"]["detection_types"] == expected_types
+
+
+@pytest.mark.asyncio
 async def test_tool_post_invoke_returns_copied_payload_for_frozen_models():
     plugin = PIIFilterPlugin(_make_config())
     payload = ToolPostInvokePayload(

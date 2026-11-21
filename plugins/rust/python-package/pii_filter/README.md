@@ -112,7 +112,7 @@ This section describes the current Rust detector behavior so users know what is 
 **Does not cover**
 - Bare 9-digit values without SSN context
 - Real-world identity verification or SSA-backed validation
-- Country-specific national identifiers outside the US SSN patterns
+- Country-specific national identifiers outside the US SSN patterns (see the BSN, Aadhaar and PAN sections)
 
 ### BSN (Dutch Citizen Service Number)
 
@@ -124,6 +124,31 @@ This section describes the current Rust detector behavior so users know what is 
 - Generic unlabeled 9-digit numbers
 - Generic business identifiers such as order numbers, invoice numbers, or tracking numbers unless they also use BSN-specific wording
 - Validation against authoritative Dutch registries
+
+### Aadhaar (India)
+
+Opt-in: set `detect_aadhaar: true`. Off by default.
+
+**Covers**
+- 12-digit Aadhaar numbers in compact, spaced (`2345 6789 0124`) or dashed form when they appear with explicit context such as `Aadhaar`, `Aadhar`, `Aadhaar No`, `Aadhaar Card Number`, or `UIDAI`
+- Structural validation: the filter accepts only numbers whose first digit is 2-9 and whose last digit is a valid Verhoeff check digit, so mistyped or random 12-digit values are rejected
+
+**Does not cover**
+- Unlabeled 12-digit numbers
+- Aadhaar Virtual IDs (16 digits) and masked Aadhaar printouts
+- Validation against UIDAI records
+
+### PAN (India Permanent Account Number)
+
+Opt-in: set `detect_india_pan: true`. Off by default. Reported as `india_pan` to keep it distinct from card primary account numbers.
+
+**Covers**
+- 10-character PANs in upper case: 5 letters, 4 digits, 1 letter
+- The 4th character must be a holder-type code (`P`, `C`, `H`, `F`, `A`, `T`, `B`, `L`, `J`, `G`), which rejects most random 10-character tokens
+
+**Does not cover**
+- Lower-case or mixed-case forms
+- Validation against Income Tax Department records
 
 ### Credit Card Numbers
 

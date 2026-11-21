@@ -1,6 +1,6 @@
 description: "Rust-backed PII detection and masking for prompt arguments, tool inputs, and tool outputs"
 author: "ContextForge Contributors"
-version: "0.3.12"
+version: "0.3.13"
 kind: "cpex_pii_filter.pii_filter.PIIFilterPlugin"
 available_hooks:
   - "prompt_pre_fetch"
@@ -10,6 +10,8 @@ available_hooks:
 default_configs:
   detect_ssn: true
   detect_bsn: true
+  detect_aadhaar: false
+  detect_india_pan: false
   detect_credit_card: true
   detect_email: true
   detect_phone: true

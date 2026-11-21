@@ -158,6 +158,8 @@ impl PIIDetectorRust {
     /// # Configuration Keys
     /// * `detect_ssn` (bool): Detect Social Security Numbers
     /// * `detect_bsn` (bool): Detect Dutch citizen service numbers
+    /// * `detect_aadhaar` (bool): Detect India Aadhaar numbers (opt-in, default false)
+    /// * `detect_india_pan` (bool): Detect India PANs (opt-in, default false)
     /// * `detect_credit_card` (bool): Detect credit card numbers
     /// * `detect_email` (bool): Detect email addresses
     /// * `detect_phone` (bool): Detect phone numbers
@@ -680,6 +682,8 @@ fn str_to_pii_type(s: &str) -> Result<PIIType, ()> {
     match s {
         "ssn" => Ok(PIIType::Ssn),
         "bsn" => Ok(PIIType::Bsn),
+        "aadhaar" => Ok(PIIType::Aadhaar),
+        "india_pan" => Ok(PIIType::IndiaPan),
         "credit_card" => Ok(PIIType::CreditCard),
         "email" => Ok(PIIType::Email),
         "phone" => Ok(PIIType::Phone),
@@ -705,6 +709,53 @@ fn is_valid_ssn(value: &str) -> bool {
     let serial = &digits[5..9];
 
     area != "000" && area != "666" && area < "900" && group != "00" && serial != "0000"
+}
+
+/// Aadhaar: 12 digits whose last digit is a Verhoeff check digit.
+/// The pattern already restricts the first digit to 2-9.
+fn is_valid_aadhaar(value: &str) -> bool {
+    let digits: Vec<u8> = value
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|b| b - b'0')
+        .collect();
+    digits.len() == 12 && passes_verhoeff(&digits)
+}
+
+fn passes_verhoeff(digits: &[u8]) -> bool {
+    const D: [[u8; 10]; 10] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+        [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+        [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+        [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+        [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+        [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+        [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+        [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+        [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ];
+    const P: [[u8; 10]; 8] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+        [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+        [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+        [9, 4, 5, 3, 1, 2, 7, 8, 6, 0],
+        [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+        [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+        [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    ];
+
+    let check = digits.iter().rev().enumerate().fold(0u8, |c, (i, &d)| {
+        D[c as usize][P[i % 8][d as usize] as usize]
+    });
+    check == 0
+}
+
+/// India PAN: the regex is compiled case-insensitively, so require the
+/// upper-case form that PANs are issued in to keep lower-case tokens out.
+fn is_valid_india_pan(value: &str) -> bool {
+    value.len() == 10 && !value.bytes().any(|b| b.is_ascii_lowercase())
 }
 
 fn passes_luhn(value: &str) -> bool {
@@ -791,6 +842,8 @@ fn is_valid_detection(pii_type: PIIType, value: &str) -> bool {
     match pii_type {
         PIIType::Ssn => is_valid_ssn(value),
         PIIType::CreditCard => passes_luhn(value),
+        PIIType::Aadhaar => is_valid_aadhaar(value),
+        PIIType::IndiaPan => is_valid_india_pan(value),
         _ => true,
     }
 }
@@ -1975,5 +2028,118 @@ class ConfigModel:
                 .unwrap_err();
             assert!(err.is_instance_of::<pyo3::exceptions::PyValueError>(py));
         });
+    }
+
+    fn india_detector() -> PIIDetectorRust {
+        // Every built-in detector stays on so the cases also prove that phone,
+        // bank-account and card patterns do not claim the India identifiers.
+        let config = PIIConfig {
+            detect_aadhaar: true,
+            detect_india_pan: true,
+            ..Default::default()
+        };
+        let patterns = compile_patterns(&config).unwrap();
+        PIIDetectorRust { patterns, config }
+    }
+
+    #[test]
+    fn test_india_identifier_detection_matrix() {
+        // Synthetic values only. 234567890124 and 987654321096 carry a valid
+        // Verhoeff check digit; 234567890125 does not.
+        let cases: &[(&str, Option<PIIType>, &str)] = &[
+            (
+                "Aadhaar No: 2345 6789 0124",
+                Some(PIIType::Aadhaar),
+                "spaced, labelled",
+            ),
+            (
+                "Aadhaar: 234567890124",
+                Some(PIIType::Aadhaar),
+                "compact, labelled",
+            ),
+            (
+                "UIDAI 9876-5432-1096",
+                Some(PIIType::Aadhaar),
+                "dashed, UIDAI label",
+            ),
+            (
+                "aadhar card number 2345 6789 0124",
+                Some(PIIType::Aadhaar),
+                "common spelling",
+            ),
+            ("Aadhaar: 2345 6789 0125", None, "bad Verhoeff check digit"),
+            (
+                "Aadhaar: 1234 5678 9014",
+                None,
+                "first digit 1 is rejected by the pattern (Verhoeff-valid)",
+            ),
+            (
+                "Aadhaar: 0234 5678 9013",
+                None,
+                "first digit 0 is rejected by the pattern (Verhoeff-valid)",
+            ),
+            ("Order ref 2345 6789 0124", None, "no Aadhaar context"),
+            (
+                "PAN ABCPE1234F",
+                Some(PIIType::IndiaPan),
+                "individual holder type",
+            ),
+            (
+                "GSTIN holder AAACB1234C",
+                Some(PIIType::IndiaPan),
+                "company holder type",
+            ),
+            ("token ABCZE1234F", None, "Z is not a holder-type code"),
+            ("token abcpe1234f", None, "lower case is not an issued PAN"),
+            ("token ABCPE12345", None, "wrong shape"),
+        ];
+
+        let detector = india_detector();
+        for (text, expected, why) in cases {
+            let detections = detector.detect_internal(text);
+            for pii_type in [PIIType::Aadhaar, PIIType::IndiaPan] {
+                assert_eq!(
+                    detections.contains_key(&pii_type),
+                    *expected == Some(pii_type),
+                    "{why}: {text:?} -> {pii_type:?} in {detections:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_india_identifiers_are_ignored_when_flags_are_off() {
+        let config = PIIConfig::default();
+        let patterns = compile_patterns(&config).unwrap();
+        let detector = PIIDetectorRust { patterns, config };
+
+        let detections = detector.detect_internal("Aadhaar: 2345 6789 0124, PAN ABCPE1234F");
+
+        assert!(!detections.contains_key(&PIIType::Aadhaar));
+        assert!(!detections.contains_key(&PIIType::IndiaPan));
+    }
+
+    #[test]
+    fn test_india_identifiers_are_masked() {
+        let detector = india_detector();
+        let text = "KYC: Aadhaar No: 2345 6789 0124, PAN ABCPE1234F.";
+        let detections = detector.detect_internal(text);
+
+        let masked = masking::mask_pii(text, &detections, &detector.config).unwrap();
+
+        assert_eq!(masked, "KYC: [REDACTED], PAN [REDACTED].");
+    }
+
+    #[test]
+    fn test_verhoeff_rejects_every_single_digit_change() {
+        let valid = [2u8, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 4];
+        assert!(passes_verhoeff(&valid));
+        for pos in 0..valid.len() {
+            for delta in 1..10u8 {
+                let mut changed = valid;
+                changed[pos] = (changed[pos] + delta) % 10;
+                assert!(!passes_verhoeff(&changed), "pos {pos} delta {delta}");
+            }
+        }
     }
 }
