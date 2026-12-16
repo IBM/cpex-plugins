@@ -740,7 +740,7 @@ fn passes_verhoeff(digits: &[u8]) -> bool {
         [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
         [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
         [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-        [9, 4, 5, 3, 1, 2, 7, 8, 6, 0],
+        [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
         [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
         [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
         [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
@@ -2069,12 +2069,12 @@ class ConfigModel:
             ),
             ("Aadhaar: 2345 6789 0125", None, "bad Verhoeff check digit"),
             (
-                "Aadhaar: 1234 5678 9014",
+                "Aadhaar: 1234 5678 9010",
                 None,
                 "first digit 1 is rejected by the pattern (Verhoeff-valid)",
             ),
             (
-                "Aadhaar: 0234 5678 9013",
+                "Aadhaar: 0234 5678 9014",
                 None,
                 "first digit 0 is rejected by the pattern (Verhoeff-valid)",
             ),
@@ -2128,6 +2128,17 @@ class ConfigModel:
         let masked = masking::mask_pii(text, &detections, &detector.config).unwrap();
 
         assert_eq!(masked, "KYC: [REDACTED], PAN [REDACTED].");
+    }
+
+    #[test]
+    fn test_verhoeff_accepts_valid_numbers() {
+        // 6 and 8 in the fifth digit from the right exercise permutation row 4.
+        for valid in [
+            [2u8, 3, 4, 5, 6, 7, 8, 6, 9, 0, 1, 7],
+            [2u8, 3, 4, 5, 6, 7, 8, 8, 9, 0, 1, 6],
+        ] {
+            assert!(passes_verhoeff(&valid), "{valid:?}");
+        }
     }
 
     #[test]
