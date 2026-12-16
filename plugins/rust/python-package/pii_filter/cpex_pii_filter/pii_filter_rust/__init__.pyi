@@ -38,6 +38,8 @@ class PIIDetectorRust:
         # Configuration Keys
         * `detect_ssn` (bool): Detect Social Security Numbers
         * `detect_bsn` (bool): Detect Dutch citizen service numbers
+        * `detect_aadhaar` (bool): Detect India Aadhaar numbers (opt-in, default false)
+        * `detect_india_pan` (bool): Detect India PANs (opt-in, default false)
         * `detect_credit_card` (bool): Detect credit card numbers
         * `detect_email` (bool): Detect email addresses
         * `detect_phone` (bool): Detect phone numbers

@@ -148,6 +148,16 @@ fn partial_mask(value: &str, pii_type: PIIType) -> String {
             }
         }
 
+        PIIType::Aadhaar => {
+            // Show last 4 digits: **** **** 1234
+            let digits_only: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
+            if digits_only.len() >= 4 {
+                format!("**** **** {}", &digits_only[digits_only.len() - 4..])
+            } else {
+                "[REDACTED]".to_string()
+            }
+        }
+
         PIIType::CreditCard => {
             // Show last 4 digits: ****-****-****-1234
             let digits_only: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -246,6 +256,13 @@ mod tests {
     fn test_partial_mask_ssn() {
         let result = partial_mask("123-45-6789", PIIType::Ssn);
         assert_eq!(result, "***-**-6789");
+    }
+
+    #[test]
+    fn test_partial_mask_aadhaar() {
+        for value in ["2345 6789 0124", "2345-6789-0124", "234567890124"] {
+            assert_eq!(partial_mask(value, PIIType::Aadhaar), "**** **** 0124");
+        }
     }
 
     #[test]
